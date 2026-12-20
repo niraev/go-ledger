@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/niraev/go-ledger/internal/httpapi"
+	"github.com/niraev/go-ledger/internal/metrics"
 	"github.com/niraev/go-ledger/internal/postgres"
 )
 
@@ -43,9 +44,20 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
+	m := metrics.New()
+	go m.WatchBooks(ctx, time.Minute, log, store.TrialBalance)
+
+	// Metrics get their own port, so they are never public by accident.
+	if addr := os.Getenv("METRICS_ADDR"); addr != "" {
+		go func() {
+			srv := &http.Server{Addr: addr, Handler: m.Handler(), ReadHeaderTimeout: 5 * time.Second}
+			log.Error("metrics server", "err", srv.ListenAndServe())
+		}()
+	}
+
 	srv := &http.Server{
 		Addr:              ":8080",
-		Handler:           httpapi.New(store, log),
+		Handler:           m.Requests(httpapi.New(store, log)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	failed := make(chan error, 1)

@@ -7,5 +7,5 @@ RUN CGO_ENABLED=0 go build -o /ledger ./cmd/ledger
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /ledger /
-EXPOSE 8080
+EXPOSE 8080 9100
 ENTRYPOINT ["/ledger"]

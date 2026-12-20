@@ -25,7 +25,7 @@ At the end `receivable` and `merchant` are both zero and the $6 fee is left. `ma
 - **No overdraft, even under load.** Account rows are locked with `SELECT … FOR UPDATE` before the balance is checked. In the test, 20 requests try to take $1 each from an account that holds $10, and exactly 10 succeed.
 - **No deadlocks between transfers.** Rows are always locked in account-id order, so A→B and B→A can run together. I checked the test by locking in request order instead, and Postgres reported deadlocks right away.
 - **Safe retries.** `Idempotency-Key` is required. The same key with the same request returns the first result. The same key with a different request is an error, because it is probably a bug in the caller.
-- **It can check itself.** `GET /trial-balance` adds up all entries again and reports any account whose stored balance has drifted.
+- **It can check itself.** `GET /trial-balance` adds up all entries again and reports any account whose stored balance has drifted. The service also runs this check every minute and publishes the result as a metric, so an alert can fire.
 
 ## How a transaction is saved
 
@@ -69,12 +69,15 @@ make test-db  # all tests with the race detector, against real Postgres
 make down
 ```
 
+Set `METRICS_ADDR=:9100` to serve Prometheus metrics on a separate port.
+
 ## Layout
 
 ```
 internal/ledger/    the bookkeeping rules, with no database or HTTP code
 internal/postgres/  schema, triggers, locking, idempotency
 internal/httpapi/   handlers and error-to-status mapping
+internal/metrics/   Prometheus metrics and the check of the books
 cmd/ledger/         startup and graceful shutdown
 ```
 
